@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+/** @brief Счёт клиента: целочисленный баланс и журнал результатов операций. */
 class Account {
 private:
     std::string number;

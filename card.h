@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <string>
 
+/** @brief Учебная карта: один счёт, PIN и независимый счётчик ошибок. */
 class Card {
 private:
     std::string number;

@@ -12,6 +12,12 @@ std::string makeNumber(std::size_t index) {
     out << std::setw(4) << std::setfill('0') << index;
     return out.str();
 }
+unsigned long long readUnsigned(std::istream& in) {
+    std::string token;
+    if (!(in >> token) || token.empty() || token.find_first_not_of("0123456789") != std::string::npos)
+        throw std::runtime_error("Invalid operation number");
+    return std::stoull(token);
+}
 std::size_t section(std::istream& in, const std::string& expected) {
     std::string tag;
     long long count;
@@ -126,11 +132,11 @@ Bank Bank::read(std::istream& in) {
         bank.accounts.back() = Account(number, owner, balance);
         unsigned long long previous = 0;
         for (long long j = 0; j < historyCount; ++j) {
-            unsigned long long id;
+            const unsigned long long id = readUnsigned(in);
             std::string type, result, message, card;
             long long amount;
             int after;
-            if (!(in >> id >> std::quoted(type) >> amount >> std::quoted(result) >> std::quoted(message)
+            if (!(in >> std::quoted(type) >> amount >> std::quoted(result) >> std::quoted(message)
                      >> std::quoted(card) >> after) || id <= previous || !operationNumbers.insert(id).second) {
                 throw std::runtime_error("Invalid operation history");
             }
@@ -138,9 +144,16 @@ Bank Bank::read(std::istream& in) {
             previous = id;
             if (id > maxOperation) maxOperation = id;
         }
-        if (!bank.accounts.back().getHistory().empty() &&
-            bank.accounts.back().getHistory().back().getBalanceAfter() != balance) {
-            throw std::runtime_error("History balance does not match account");
+        long long expectedBalance = balance;
+        const auto& history = bank.accounts.back().getHistory();
+        for (auto op = history.rbegin(); op != history.rend(); ++op) {
+            if (op->getBalanceAfter() != expectedBalance)
+                throw std::runtime_error("History balance does not match account");
+            if (op->getResult() == "Success") {
+                expectedBalance += op->getType() == "Deposit" ? -op->getAmount() : op->getAmount();
+                if (expectedBalance < 0 || expectedBalance > std::numeric_limits<int>::max())
+                    throw std::runtime_error("Invalid balance transition in history");
+            }
         }
     }
     const auto cardCount = section(in, "CARDS");
@@ -160,7 +173,9 @@ Bank Bank::read(std::istream& in) {
         }
     }
     std::string tag, end, extra;
-    if (!(in >> tag >> bank.nextOperation >> end) || tag != "NEXT_OPERATION" || end != "END" ||
+    if (!(in >> tag) || tag != "NEXT_OPERATION") throw std::runtime_error("Invalid state ending");
+    bank.nextOperation = readUnsigned(in);
+    if (!(in >> end) || end != "END" ||
         bank.nextOperation <= maxOperation || (in >> extra)) throw std::runtime_error("Invalid state ending");
     return bank;
 }

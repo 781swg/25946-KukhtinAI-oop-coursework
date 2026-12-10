@@ -1,0 +1,22 @@
+name: ATM quality
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y cmake clang llvm libsdl2-dev libgtest-dev doxygen graphviz
+      - name: Configure
+        run: cmake -S . -B build_quality -DCMAKE_CXX_COMPILER=clang++ -DBUILD_TESTS=ON -DBUILD_ATM_MOCKUP=ON -DENABLE_COVERAGE=ON -DCMAKE_BUILD_TYPE=Debug
+      - name: Build, test and generate report
+        run: cmake --build build_quality --target report -j 2
+      - name: Save verification artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: atm-quality
+          path: |
+            build_quality/quality_artifacts.zip
+            build_quality/report/
+            build_quality/docs/html/

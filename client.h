@@ -3,6 +3,7 @@
 #include <stdexcept>
 #include <string>
 
+/** @brief Клиент банка; может владеть несколькими счетами. */
 class Client {
 private:
     std::string number;

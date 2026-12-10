@@ -129,69 +129,33 @@ const std::array<CashCassette, 3>& ATM::getCassettes() const {
 }
 const std::vector<Operation>& ATM::getHistory() const { requireLogin(); return activeAccount().getHistory(); }
 
-std::array<int, 3> ATM::selectNotes(int amount) const {
-    if (amount % 100 != 0) throw std::invalid_argument("Amount must be a multiple of 100");
-    const int maxThousands = std::min(amount / 1000, cassettes[2].getCount());
-    for (int thousands = maxThousands; thousands >= 0; --thousands) {
-        int rest = amount - thousands * 1000;
-        int fiveHundreds = std::min(rest / 500, cassettes[1].getCount());
-        int hundreds = (rest - fiveHundreds * 500) / 100;
-        if (hundreds <= cassettes[0].getCount()) return {hundreds, fiveHundreds, thousands};
-    }
-    throw std::invalid_argument("Cannot assemble the amount with available notes");
-}
-
-void ATM::deposit(const std::array<int, 3>& counts, bool confirmed) {
-    requireLogin();
-    long long amount = 100LL * counts[0] + 500LL * counts[1] + 1000LL * counts[2];
-    ATM updated = *this;
-    try {
-        for (int count : counts) if (count < 0) throw std::invalid_argument("Note count must be non-negative");
-        if (amount <= 0) throw std::invalid_argument("Deposit at least one note");
-        if (amount > std::numeric_limits<int>::max() - cashTotal() ||
-            amount > std::numeric_limits<int>::max() - activeAccount().getBalance()) {
-            throw std::overflow_error("Cash or balance limit exceeded");
-        }
-    } catch (const std::exception& error) {
-        updated.bank.record(currentCard, "Deposit", amount, "Rejected", error.what());
-        commit(std::move(updated));
-        throw;
-    }
-    if (confirmed) {
-        updated.activeAccount().deposit(static_cast<int>(amount));
-        for (int i = 0; i < 3; ++i) {
-            updated.cassettes[i] = CashCassette(cassettes[i].getDenomination(), cassettes[i].getCount() + counts[i]);
-        }
-    }
-    updated.bank.record(currentCard, "Deposit", amount, confirmed ? "Success" : "Cancelled",
-                        confirmed ? "Notes accepted" : "Notes returned");
-    commit(std::move(updated));
-}
-
-std::array<int, 3> ATM::withdraw(int amount, bool confirmed) {
+// Полиморфный вызов: ATM не выбирает алгоритм внесения/снятия вручную.
+std::array<int, 3> ATM::execute(const Transaction& transaction, bool confirmed) {
     requireLogin();
     ATM updated = *this;
     std::array<int, 3> notes{};
     try {
-        if (amount <= 0) throw std::invalid_argument("Amount must be positive");
-        if (amount > activeAccount().getBalance()) throw std::invalid_argument("Insufficient account balance");
-        if (amount > cashTotal()) throw std::invalid_argument("Insufficient ATM cash");
-        if (confirmed) notes = selectNotes(amount);
+        notes = transaction.apply(updated.activeAccount(), updated.cassettes, confirmed);
     } catch (const std::exception& error) {
-        updated.bank.record(currentCard, "Withdraw", amount, "Rejected", error.what());
+        updated.bank.record(currentCard, transaction.getType(), transaction.getAmount(), "Rejected", error.what());
         commit(std::move(updated));
         throw;
     }
-    if (confirmed) {
-        updated.activeAccount().withdraw(amount);
-        for (int i = 0; i < 3; ++i) {
-            updated.cassettes[i] = CashCassette(cassettes[i].getDenomination(), cassettes[i].getCount() - notes[i]);
-        }
-    }
-    updated.bank.record(currentCard, "Withdraw", amount, confirmed ? "Success" : "Cancelled",
-                        confirmed ? "Notes issued" : "No money issued");
+    updated.bank.record(currentCard, transaction.getType(), transaction.getAmount(),
+                        confirmed ? "Success" : "Cancelled",
+                        confirmed ? "Operation completed" : "Operation cancelled; money unchanged");
     commit(std::move(updated));
     return notes;
+}
+
+void ATM::deposit(const std::array<int, 3>& counts, bool confirmed) {
+    const DepositTransaction transaction(counts);
+    execute(transaction, confirmed);
+}
+
+std::array<int, 3> ATM::withdraw(int amount, bool confirmed) {
+    const WithdrawTransaction transaction(amount);
+    return execute(transaction, confirmed);
 }
 
 std::string ATM::getReceipt(unsigned long long operationNumber) const {
@@ -202,6 +166,16 @@ std::string ATM::getReceipt(unsigned long long operationNumber) const {
 }
 void ATM::saveReceipt(unsigned long long operationNumber, const std::string& path) const {
     const auto receipt = getReceipt(operationNumber);
+    if (!stateFile.empty()) {
+        namespace fs = std::filesystem;
+        const auto target = fs::weakly_canonical(path);
+        for (const auto& suffix : {"", ".tmp", ".bak"}) {
+            const fs::path state = stateFile + std::string(suffix);
+            if (target == fs::weakly_canonical(state) ||
+                (fs::exists(path) && fs::exists(state) && fs::equivalent(path, state)))
+                throw std::invalid_argument("Receipt path conflicts with state file");
+        }
+    }
     std::ofstream out(path);
     out << receipt;
     out.close();

@@ -1,9 +1,11 @@
 #pragma once
 
 #include <sstream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 
+/** @brief Запись результата операции и данные неизменяемого чека. */
 class Operation {
 private:
     unsigned long long number;
@@ -22,7 +24,7 @@ public:
           cardNumber(cardNumber), balanceAfter(balanceAfter) {
         if (number == 0 || (type != "Deposit" && type != "Withdraw") ||
             (result != "Success" && result != "Rejected" && result != "Cancelled") ||
-            balanceAfter < 0 || cardNumber.empty() || (result == "Success" && amount <= 0)) {
+            balanceAfter < 0 || cardNumber.empty() || (result == "Success" && (amount <= 0 || amount > std::numeric_limits<int>::max()))) {
             throw std::invalid_argument("Invalid operation record");
         }
     }

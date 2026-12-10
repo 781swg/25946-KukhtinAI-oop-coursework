@@ -2,3 +2,7 @@ build/
 build_windows/
 data/
 receipts/
+build_*/
+*.profraw
+*.profdata
+__pycache__/

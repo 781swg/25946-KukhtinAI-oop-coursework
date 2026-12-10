@@ -7,6 +7,7 @@
 #include <ostream>
 #include <vector>
 
+/** @brief Банк: владеет реестрами и проверяет связи при загрузке. */
 class Bank {
 private:
     std::vector<Client> clients;

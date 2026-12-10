@@ -9,10 +9,12 @@ protected:
     ATM atm;
     ATMInterface ui{atm};
     using Screen = ATMInterface::Screen;
+    void SetUp() override { ui.chooseClient(); }
     void type(const std::string& value) {
         for (char digit : value) ui.digit(digit);
     }
     void login() {
+        ui.chooseClient();
         type("0001");
         ui.submit();
         ASSERT_EQ(ui.getScreen(), Screen::Pin);
@@ -31,7 +33,7 @@ TEST_F(InterfaceTest, LoginBalanceAndCardReturn) {
     ui.back();
     EXPECT_EQ(ui.getScreen(), Screen::Menu);
     ui.back();
-    EXPECT_EQ(ui.getScreen(), Screen::Card);
+    EXPECT_EQ(ui.getScreen(), Screen::Role);
     EXPECT_FALSE(atm.hasCard());
     EXPECT_THROW(atm.getBalance(), std::logic_error);
 }
@@ -53,7 +55,8 @@ TEST_F(InterfaceTest, ThreeWrongPINsBlockCard) {
     EXPECT_EQ(ui.getScreen(), Screen::Blocked);
     EXPECT_TRUE(atm.isBlocked());
     ui.back();
-    EXPECT_EQ(ui.getScreen(), Screen::Card);
+    EXPECT_EQ(ui.getScreen(), Screen::Role);
+    ui.chooseClient();
     type("0001");
     ui.submit();
     EXPECT_EQ(ui.getScreen(), Screen::Blocked);
@@ -195,6 +198,7 @@ TEST(InterfaceStorage, ChangesSurviveRestartAndFileErrorsAreShown) {
     {
         ATM atm({20, 10, 3}, path.string());
         ATMInterface ui(atm);
+        ui.chooseClient();
         for (char digit : std::string("0001")) ui.digit(digit);
         ui.submit();
         for (char digit : std::string("1234")) ui.digit(digit);
