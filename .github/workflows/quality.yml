@@ -6,7 +6,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install -y cmake clang llvm libsdl2-dev libgtest-dev doxygen graphviz
+        run: sudo apt-get update && sudo apt-get install -y cmake clang llvm libsdl2-dev libsqlite3-dev libgtest-dev doxygen graphviz
       - name: Configure
         run: cmake -S . -B build_quality -DCMAKE_CXX_COMPILER=clang++ -DBUILD_TESTS=ON -DBUILD_ATM_MOCKUP=ON -DENABLE_COVERAGE=ON -DCMAKE_BUILD_TYPE=Debug
       - name: Build, test and generate report

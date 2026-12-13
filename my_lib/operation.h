@@ -5,7 +5,7 @@
 #include <stdexcept>
 #include <string>
 
-/** @brief Запись результата операции и данные неизменяемого чека. */
+/// @brief keeps the result and receipt data for one bank operation
 class Operation {
 private:
     unsigned long long number;
@@ -35,6 +35,7 @@ public:
     const std::string& getMessage() const { return message; }
     const std::string& getCardNumber() const { return cardNumber; }
     int getBalanceAfter() const { return balanceAfter; }
+    /// @brief makes a text receipt and shows only the last digits of the card number
     std::string receipt() const {
         std::ostringstream out;
         out << "ATM RECEIPT #" << number << "\nCard: ****"

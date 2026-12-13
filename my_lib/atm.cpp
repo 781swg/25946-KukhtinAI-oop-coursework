@@ -1,4 +1,5 @@
 #include "atm.h"
+#include "sqlite_store.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -12,72 +13,12 @@ ATM::ATM(const std::array<int, 3>& counts, const std::string& stateFile)
       stateFile(stateFile) {
     long long total = 100LL * counts[0] + 500LL * counts[1] + 1000LL * counts[2];
     if (total > std::numeric_limits<int>::max()) throw std::overflow_error("ATM cash limit exceeded");
-    if (stateFile.empty()) return;
-    std::filesystem::path source(stateFile);
-    bool recovering = false;
-    if (!std::filesystem::exists(source) && std::filesystem::exists(stateFile + ".bak")) {
-        source = stateFile + ".bak";
-        recovering = true;
-    }
-    if (std::filesystem::exists(source)) {
-        if (!std::filesystem::is_regular_file(source) || std::filesystem::file_size(source) > 10000000) {
-            throw std::runtime_error("Invalid or oversized state file");
-        }
-        std::ifstream in(source);
-        std::string header;
-        int version, a, b, c;
-        if (!(in >> header >> version >> a >> b >> c) || header != "ATM_STATE" || version != 1) {
-            throw std::runtime_error("Cannot read state header; original file was preserved");
-        }
-        const std::array<CashCassette, 3> loaded = {CashCassette(100, a), CashCassette(500, b), CashCassette(1000, c)};
-        if (100LL * a + 500LL * b + 1000LL * c > std::numeric_limits<int>::max()) {
-            throw std::runtime_error("Invalid cash total in state file");
-        }
-        bank = Bank::read(in);
-        cassettes = loaded;
-        if (recovering) saveState();
-    } else {
-        saveState();
-    }
+    if (!stateFile.empty()) databaseVersion = SQLiteStore::open(stateFile, bank, cassettes);
 }
 
-// Снимок содержит банк и купюры вместе. Резервная копия позволяет восстановить
-// прежнее состояние, если замена файла была прервана между переименованиями.
-void ATM::saveState() const {
-    if (stateFile.empty()) return;
-    namespace fs = std::filesystem;
-    fs::path path(stateFile), temporary(stateFile + ".tmp"), backup(stateFile + ".bak");
-    if (!path.parent_path().empty()) fs::create_directories(path.parent_path());
-    std::ofstream out(temporary, std::ios::trunc);
-    out << "ATM_STATE 1\n" << cassettes[0].getCount() << ' ' << cassettes[1].getCount()
-        << ' ' << cassettes[2].getCount() << '\n';
-    bank.write(out);
-    if (out.tellp() > 10000000) throw std::runtime_error("State file size limit exceeded");
-    out.flush();
-    if (!out) throw std::runtime_error("Cannot write state file; operation not committed");
-    out.close();
-    if (!out) throw std::runtime_error("Cannot close state file; operation not committed");
-    bool hadOriginal = fs::exists(path);
-    if (hadOriginal) {
-        if (fs::exists(backup)) {
-            if (!fs::is_regular_file(backup)) throw std::runtime_error("Invalid backup path");
-            fs::remove(backup);
-        }
-        fs::rename(path, backup);
-    }
-    try {
-        fs::rename(temporary, path);
-    } catch (...) {
-        if (hadOriginal) fs::rename(backup, path);
-        throw;
-    }
-    std::error_code ignored;
-    fs::remove(backup, ignored);
-}
-
-// Сначала сохраняем изменённую копию, только затем меняем рабочую модель.
 void ATM::commit(ATM updated) {
-    updated.saveState();
+    if (!stateFile.empty())
+        updated.databaseVersion = SQLiteStore::save(stateFile, updated.bank, updated.cassettes, databaseVersion);
     *this = std::move(updated);
 }
 
@@ -129,7 +70,6 @@ const std::array<CashCassette, 3>& ATM::getCassettes() const {
 }
 const std::vector<Operation>& ATM::getHistory() const { requireLogin(); return activeAccount().getHistory(); }
 
-// Полиморфный вызов: ATM не выбирает алгоритм внесения/снятия вручную.
 std::array<int, 3> ATM::execute(const Transaction& transaction, bool confirmed) {
     requireLogin();
     ATM updated = *this;
@@ -169,11 +109,11 @@ void ATM::saveReceipt(unsigned long long operationNumber, const std::string& pat
     if (!stateFile.empty()) {
         namespace fs = std::filesystem;
         const auto target = fs::weakly_canonical(path);
-        for (const auto& suffix : {"", ".tmp", ".bak"}) {
+        for (const auto& suffix : {"", "-journal", "-wal", "-shm"}) {
             const fs::path state = stateFile + std::string(suffix);
             if (target == fs::weakly_canonical(state) ||
                 (fs::exists(path) && fs::exists(state) && fs::equivalent(path, state)))
-                throw std::invalid_argument("Receipt path conflicts with state file");
+                throw std::invalid_argument("Receipt path conflicts with the database");
         }
     }
     std::ofstream out(path);
@@ -185,7 +125,7 @@ void ATM::saveReceipt(unsigned long long operationNumber, const std::string& pat
 bool ATM::loginAdmin(const std::string& password) {
     administrator = false;
     if (hasCard()) throw std::logic_error("Return the card before administrator login");
-    administrator = password == "admin123";
+    administrator = password == "123";
     return administrator;
 }
 void ATM::logoutAdmin() { administrator = false; }

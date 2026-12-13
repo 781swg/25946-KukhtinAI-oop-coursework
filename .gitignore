@@ -6,3 +6,7 @@ build_*/
 *.profraw
 *.profdata
 __pycache__/
+*.sqlite3
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm

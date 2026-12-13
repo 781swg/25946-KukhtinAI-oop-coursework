@@ -59,7 +59,7 @@ void ATMInterface::digit(char value) {
 }
 void ATMInterface::backspace() {
     if (!isEntryScreen() || input.empty()) return;
-    // Удаляем целый символ UTF-8, а не последний байт русского имени.
+    // remove a whole letter even if it uses several bytes
     std::size_t pos = input.size() - 1;
     while (pos > 0 && (static_cast<unsigned char>(input[pos]) & 0xC0) == 0x80) --pos;
     input.erase(pos);

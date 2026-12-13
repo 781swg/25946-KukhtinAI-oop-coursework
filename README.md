@@ -1,32 +1,31 @@
 <div align="center">
 
-# Симулятор работы банкомата
+# ATM Simulator
 
-**Курсовой проект по объектно-ориентированному программированию**
+### Demo bank accounts, cash and receipts in one app
 
-`C++17` · `SDL2` · `CMake` · `Google Test` · `Doxygen`
+`C++17` · `SDL2` · `SQLite` · `CMake` · `Google Test` · `Doxygen`
 
-[Быстрый запуск](#быстрый-запуск) · [Демонстрация](#демонстрация) · [Архитектура](#архитектура) · [Проверка](#проверка-и-документация)
+[Quick start](#quick-start) · [Demo](#demo) · [Architecture](#architecture) · [Database](#database) · [Tests](#tests-and-coverage) · [Doxygen](#doxygen)
 
-[![ATM quality](https://github.com/781swg/Atm-simulator/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/781swg/Atm-simulator/actions/workflows/quality.yml)
+[![ATM quality](https://github.com/781swg/25946-KukhtinAI-oop-coursework/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/781swg/25946-KukhtinAI-oop-coursework/actions/workflows/quality.yml)
 
 </div>
 
 <p align="center">
-  <img src="docs/images/role.png" alt="Стартовый экран банкомата с выбором клиента или администратора" width="520">
+  <img src="docs/images/client.png" alt="Client menu with balance, deposit, withdrawal and history" width="47%">
+  <img src="docs/images/admin.png" alt="Admin menu with accounts, cards and cash cassettes" width="47%">
 </p>
 
-Проект воспроизводит работу банкомата с учебными картами, счетами и кассетами. Можно внести купюры, снять точную сумму, открыть чек и после перезапуска увидеть сохранённые данные. Оконная и консольная версии выполняют операции через одну модель C++.
+<p align="center"><sub>The client menu is on the left. The administrator menu is on the right.</sub></p>
 
-| Режим | Возможности |
-| --- | --- |
-| **Клиент** | Вход по карте и PIN, баланс, внесение и снятие, возврат карты, история своего счёта, чек в TXT, остатки в кассетах |
-| **Администратор** | Создание клиентов и счетов, выпуск карт, просмотр реестров, пополнение кассет |
-| **Хранилище** | Восстановление клиентов, счетов, карт, попыток PIN, наличных и истории из одного снимка |
+## About
 
-## Быстрый запуск
+This is a course project about object-oriented programming. Clients can check a balance, add or take cash, and save receipts. An administrator can create clients, open accounts, issue cards and refill the ATM. The console and the SDL2 window use the same C++ code. SQLite keeps the data between runs.
 
-Команды выполняются из корня репозитория. Для оконной версии нужны CMake, компилятор C++17 и SDL2. Для команд с `ctest --output-junit` понадобится CMake 3.21 или новее.
+## Quick start
+
+Run these commands from the project folder. You need a C++17 compiler, CMake and SQLite 3.24 or newer. The window also needs SDL2.
 
 ### macOS
 
@@ -38,11 +37,11 @@ cmake --build build --parallel
 ```
 
 <details>
-<summary>Linux (Debian / Ubuntu)</summary>
+<summary>Linux (Debian or Ubuntu)</summary>
 
 ```bash
 sudo apt update
-sudo apt install build-essential cmake libsdl2-dev
+sudo apt install build-essential cmake libsdl2-dev libsqlite3-dev
 cmake -S . -B build -DBUILD_ATM_MOCKUP=ON
 cmake --build build --parallel
 ./build/atm_mockup
@@ -51,12 +50,12 @@ cmake --build build --parallel
 </details>
 
 <details>
-<summary>Windows (PowerShell, Visual Studio 2022 и vcpkg)</summary>
+<summary>Windows (PowerShell, Visual Studio 2022 and vcpkg)</summary>
 
-Установите инструменты C++ для Visual Studio. Укажите путь к установленному vcpkg в переменной `VCPKG_ROOT`.
+Install the C++ tools for Visual Studio. Set `VCPKG_ROOT` to your vcpkg folder.
 
 ```powershell
-& "$env:VCPKG_ROOT/vcpkg.exe" install sdl2:x64-windows
+& "$env:VCPKG_ROOT/vcpkg.exe" install sdl2:x64-windows sqlite3:x64-windows
 cmake -S . -B build_windows -G "Visual Studio 17 2022" -A x64 `
   "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" `
   -DBUILD_ATM_MOCKUP=ON
@@ -64,12 +63,12 @@ cmake --build build_windows --config Release
 .\build_windows\Release\atm_mockup.exe
 ```
 
-Запуск на Windows приведён для воспроизведения. Контрольные проверки проекта выполнялись на macOS и Ubuntu.
+Project checks run on macOS and Ubuntu.
 
 </details>
 
 <details>
-<summary>Консольная версия без SDL2</summary>
+<summary>Console mode</summary>
 
 ```bash
 cmake -S . -B build_console -DBUILD_ATM_MOCKUP=OFF
@@ -77,99 +76,123 @@ cmake --build build_console --parallel
 ./build_console/atm_simulator
 ```
 
-В начальном меню выберите `1` для входа по карте или `2` для администратора. Ответ `y` подтверждает операцию.
+Choose `1` for the client or `2` for the administrator. Type `y` to confirm an action.
 
 </details>
 
-| При первом запуске с новым файлом | Значение |
+| Demo data on the first run | Value |
 | --- | --- |
-| Карта / PIN | `0001` / `1234` |
-| Баланс учебного счёта | 1000 ₽ |
-| Пароль администратора | `admin123` |
-| Кассеты | 20 × 100 ₽, 10 × 500 ₽, 3 × 1000 ₽ |
+| Card number and PIN | `0001` and `1234` |
+| Admin password | `123` |
+| Account balance | 1000 RUB |
+| Cash notes | 20 × 100 RUB, 10 × 500 RUB, 3 × 1000 RUB |
 
-По умолчанию используется `data/atm_state.txt` рядом с исполняемым файлом. Для отдельного прогона передайте путь первым аргументом. При повторном запуске укажите тот же путь, чтобы восстановить данные.
+## Demo
 
-## Демонстрация
-
-Откройте приложение с чистыми учебными данными. Команды для macOS и Linux:
+Start with a separate database on macOS or Linux:
 
 ```bash
 atm_demo_dir="$(mktemp -d)"
-./build/atm_mockup "$atm_demo_dir/atm_state.txt"
+./build/atm_mockup "$atm_demo_dir/atm_state.sqlite3"
 ```
 
-| Шаг | Что сделать | Что показать |
+### Client
+
+| Step | Action | Expected result |
 | --- | --- | --- |
-| 1. Войти | `CLIENT` → карта `0001` → PIN `1234` | `BALANCE` показывает **1000 ₽** |
-| 2. Внести | `DEPOSIT` → одна купюра 100 ₽ и одна 500 ₽ → `CONTINUE` → `CONFIRM` | До подтверждения баланс не меняется. После — **1600 ₽** |
-| 3. Снять | `WITHDRAW` → **600** → `CONTINUE` → `CONFIRM` | Выдано 100 + 500 ₽. `TAKE CASH` забирает выданные купюры. Баланс **1000 ₽** |
-| 4. Открыть чек | `MENU` → `HISTORY` → первая запись → `RECEIPT` → `SAVE TXT` | Чек внесения показывает баланс **1600 ₽ на момент операции** и сохраняется в `receipts/receipt_1.txt` рядом со снимком |
-| 5. Проверить отмену | Из меню снять 500 ₽ и нажать `CANCEL` на подтверждении | Баланс **1000 ₽**, в истории результат `Cancelled` |
-| 6. Проверить сохранение | Вернуть карту, закрыть окно и повторить запуск с тем же путём | После входа баланс **1000 ₽**, в истории остались три записи |
-
-Для внесения можно перетащить купюры в слот `CASH`. Для учебной карты перетащите её в слот `CARD` при пустом поле номера. Выданные купюры можно забрать перетаскиванием вниз.
+| Sign in | Choose `CLIENT`. Enter card `0001` and PIN `1234`. | `BALANCE` shows **1000 RUB** |
+| Deposit | Choose `DEPOSIT`. Drag one 100 note and one 500 note to `CASH`. Press `CONTINUE` and `CONFIRM`. | The balance is **1600 RUB** |
+| Withdraw | Choose `WITHDRAW`. Enter `600` and confirm. Press `TAKE CASH`. | The ATM gives two notes, 100 and 500. The balance is **1000 RUB**. |
+| Save a receipt | Go to `HISTORY`. Open the receipt for the deposit and choose `SAVE TXT`. | The receipt shows **1600 RUB** after the deposit. Its file is `receipts/receipt_1.txt` next to the database. |
+| Cancel | Start a withdrawal for 500 and press `CANCEL` on the next screen. | The balance stays at 1000. The history shows `Cancelled`. |
+| Restart | Return the card and close the app. Run the same command with the same database path. | The balance is 1000 and the history still has three records. |
 
 <p align="center">
-  <img src="docs/images/client.png" width="290" alt="Меню операций клиента">
-  <img src="docs/images/receipt.png" width="290" alt="Чек операции с остатком и кнопкой сохранения">
+  <img src="docs/images/role.png" width="290" alt="Start screen with client and administrator buttons">
+  <img src="docs/images/receipt.png" width="290" alt="Deposit receipt with the saved balance">
 </p>
 
-**Показать административный режим.** Верните карту, выберите `ADMINISTRATOR`, введите `admin123`. Создайте клиента через `NEW CLIENT`, затем откройте ему счёт через `OPEN ACCOUNT` и выпустите карту через `ISSUE CARD`. Запишите номера, которые показывает приложение. После `LOGOUT` войдите по выданной карте. Ожидается баланс 0 ₽ и пустая история. Чтобы показать разницу между деньгами клиента и кассетами, добавьте одну купюру 100 ₽ через `REPLENISH`: наличность вырастет на 100 ₽, баланс владельца карты останется нулевым.
+### Administrator
+
+Return the card and choose `ADMINISTRATOR`. Enter `123`. Use `NEW CLIENT`, then `OPEN ACCOUNT` and `ISSUE CARD`. Write down the numbers shown on the screen. Sign out and use the new card. The account starts with a zero balance and an empty history.
+
+With `REPLENISH`, add one 100 RUB note. The ATM has 100 RUB more cash. The client account stays at zero.
+
+## Architecture
 
 <p align="center">
-  <img src="docs/images/admin.png" width="420" alt="Панель администратора с созданием клиента, счёта и карты">
+  <img src="docs/diagrams/classes.svg" width="660" alt="Class diagram for the interface, ATM, bank and transactions">
 </p>
 
-## Архитектура
-
-<p align="center">
-  <img src="docs/diagrams/classes.svg" width="660" alt="Связи интерфейсов, ATM, хранилища и классов банковских транзакций">
-</p>
-
-| Часть | Ответственность |
+| Part | Job |
 | --- | --- |
-| [Окно SDL2](atm_mockup.cpp), [рисование](atm_view.cpp) и [контроллер](atm_interface.h) | Отрисовка, обработка ввода, переходы между экранами и подтверждение |
-| [ATM](atm.h) | Сеансы, проверка прав, журнал операции и запись снимка |
-| [Bank](bank.h) | Реестры клиентов, счетов и карт, проверка связей при загрузке |
-| [Transaction](transaction.h) | Общий интерфейс операции. Наследники реализуют алгоритмы внесения и снятия |
-| [Operation](operation.h) | Запись результата, сумма, статус и баланс на момент операции |
+| [SDL2 view](app/atm_view.cpp) and [controller](my_lib/atm_interface.h) | Draw screens, read input and move between screens |
+| [ATM](my_lib/atm.h) | Manage sessions, check access, run actions and save the result |
+| [Bank](my_lib/bank.h) | Keep clients, accounts, cards and operation numbers |
+| [Transaction](my_lib/transaction.h) | Define the common interface used by deposits and withdrawals |
+| [SQLiteStore](my_lib/sqlite_store.h) | Load and save bank data and cash with SQLite |
 
-Паттерн **«Команда»** реализован через `Transaction`. Метод `ATM::execute(const Transaction&, bool)` вызывает виртуальный `apply()`. При внесении работает `DepositTransaction`, при снятии — `WithdrawTransaction`. Подтверждение, история и сохранение проходят через общий код. Значения защищены приватными полями, а банк владеет реестрами и банкомат владеет кассетами.
-
-### Как проходит снятие
+The project uses the **Command pattern**. `DepositTransaction` and `WithdrawTransaction` extend the base class `Transaction`. The ATM calls the virtual function `apply` through a reference to that class. The selected command checks and moves the money. The ATM manages the session and saves the result.
 
 ```mermaid
 flowchart TD
-    A["Клиент вводит сумму"] --> B{"Подтверждение"}
-    B -->|Отмена| C["Попытка с отметкой Cancelled при допустимом запросе"]
-    B -->|Подтверждено| D["Проверка баланса, кассет и точного набора купюр"]
-    D -->|Можно выдать| E["Изменение денег в копии состояния"]
-    D -->|Нельзя выдать| F["Отказ с причиной, суммы прежние"]
-    C --> G["Журнал и сохранение снимка"]
+    A["Enter a withdrawal amount"] --> B{"Confirm"}
+    B -->|Cancel| C["Keep the balance and save the result"]
+    B -->|Yes| D["Check the balance and find the exact notes"]
+    D -->|Available| E["Update the account and cash"]
+    D -->|Unavailable| F["Keep the balance and save the reason"]
+    C --> G["Save in one SQLite transaction"]
     E --> G
     F --> G
-    G -->|Запись выполнена| H["Результат операции и чек"]
-    G -->|Ошибка записи| I["Прежнее состояние и сообщение об ошибке"]
+    G -->|Saved| H["Show the result"]
+    G -->|Write error| I["Keep the old state and show the error"]
 ```
 
-Алгоритм в [transaction.cpp](transaction.cpp) перебирает число тысячных купюр сверху вниз. Для каждого остатка он берёт максимум доступных купюр по 500 ₽ и проверяет, хватит ли сотен. Если в кассете есть 1000 ₽ одной купюрой, запрос на 500 ₽ будет отклонён, даже при достаточном общем остатке.
+The [cash algorithm](my_lib/transaction.cpp) tries the available notes of 1000, 500 and 100 RUB. It may refuse a request even when the ATM has enough money in total. For example, it cannot give 500 RUB if it only has one 1000 RUB note.
 
-Карты одного счёта используют общий баланс и историю, а блокировка после трёх ошибок PIN относится к конкретной карте. Состояние сначала записывается во временный файл. При замене используется резервная копия, из которой можно восстановиться при отсутствии основного файла. Один файл рассчитан на один запущенный экземпляр. Учебные PIN хранятся открытым текстом. Используйте демонстрационные реквизиты.
+## Database
 
-## Проверка и документация
+The default path is `data/atm_state.sqlite3` next to the executable. Pass another path as the first argument to use a separate database. Use the same path to open it again later.
 
-Последний зафиксированный прогон приведён в [сводке проверки](reports/verification.md).
+The database has six tables. [The SQL schema is here.](my_lib/schema.sql)
 
-| Проверка | Результат |
-| --- | ---: |
-| Google Test / CTest | 58 из 58 |
-| Сквозные сценарии консоли и SDL | 14 из 14 |
-| Покрытие строк | 98,94% |
-| Покрытие функций | 100% |
-| Покрытие ветвей | 90,20% |
+| Table | Data |
+| --- | --- |
+| `clients` | Client numbers and names |
+| `accounts` | Owners and account balances |
+| `cards` | Linked accounts, demo PINs and failed PIN tries |
+| `cassettes` | Note values and counts |
+| `operations` | Operation history and receipt data |
+| `metadata` | Database revision and the next operation number |
 
-Проверяются права ролей, подбор купюр, блокировка, независимость счетов, отмена, восстановление и откат при сбоях записи. Тесты SDL программно проходят 25 экранов. Для оконного запуска в CI используется SDL dummy driver.
+SQLite saves the balance, history and notes together. A failed write is rolled back. If another open copy has already saved new data, restart the older copy before writing from it.
+
+On the first run, a new database can import a matching legacy file, such as `atm_state.txt` next to `atm_state.sqlite3`. New writes go to SQLite. The program can still save receipts as text files. Use demo PINs and test data for this project.
+
+## Project structure
+
+```text
+app/              console app and SDL2 window
+my_lib/           bank model, UI controller and SQLite storage
+tests/core/       bank rules and database tests
+tests/interface/  controller and SDL2 tests
+tests/scenarios/  full user flows and error cases
+docs/             project overview, diagrams and screenshots
+reports/          saved test and coverage results
+tools/            report generator
+```
+
+## Tests and coverage
+
+The [test summary](reports/verification.md) has the latest saved numbers for Google Test, demo scenarios and code coverage.
+
+```bash
+cmake -S . -B build_tests -DBUILD_TESTS=ON -DBUILD_ATM_MOCKUP=ON
+cmake --build build_tests --parallel
+ctest --test-dir build_tests --output-on-failure
+```
+
+For the full report, use CMake 3.21 or newer, Clang, Python 3, Doxygen, Graphviz and the LLVM coverage tools. On macOS, install Doxygen and Graphviz with Homebrew. On Linux, add `-DCMAKE_CXX_COMPILER=clang++` when you configure the build.
 
 ```bash
 cmake -S . -B build_quality -DBUILD_TESTS=ON -DBUILD_ATM_MOCKUP=ON \
@@ -177,14 +200,25 @@ cmake -S . -B build_quality -DBUILD_TESTS=ON -DBUILD_ATM_MOCKUP=ON \
 cmake --build build_quality --target report --parallel
 ```
 
-Для покрытия нужны Clang, `llvm-cov`, `llvm-profdata`, Python 3, Doxygen и Graphviz. На macOS установите `brew install doxygen graphviz`; LLVM-инструменты доступны через `xcrun`. На Linux укажите `-DCMAKE_CXX_COMPILER=clang++`. Google Test берётся из установленного пакета либо загружается при конфигурации.
+Find the test report at `build_quality/report/report.html`, the line coverage at `build_quality/report/coverage/index.html`, and the full archive at `build_quality/quality_artifacts.zip`. [GitHub Actions](https://github.com/781swg/25946-KukhtinAI-oop-coursework/actions/workflows/quality.yml) runs the full check and saves the archive.
 
-| Артефакт в `build_quality/` | Содержимое |
-| --- | --- |
-| `report/report.html` | Сводный отчёт, сценарии и список классов из Doxygen |
-| `report/coverage/index.html` | Построчное покрытие LLVM |
-| `report/junit.xml` | Результаты отдельных тестов |
-| `docs/html/index.html` | Документация проекта, классы и связи |
-| `quality_artifacts.zip` | Архив отчёта, кадров и документации |
+## Doxygen
 
-Только тесты: настройте сборку с `-DBUILD_TESTS=ON`, соберите её и вызовите `ctest --test-dir build_quality --output-on-failure`. Только Doxygen: `cmake --build build_quality --target docs`. [GitHub Actions](https://github.com/781swg/Atm-simulator/actions/workflows/quality.yml) выполняет полный прогон и сохраняет архив в артефактах запуска.
+Doxygen reads short English comments from `app/` and `my_lib/`. They explain the main classes, cash actions, and database writes. The reference also lists other functions with their signatures.
+
+Install Doxygen and Graphviz. Run these commands to build the docs without building the app:
+
+```bash
+cmake -S . -B build_docs
+cmake --build build_docs --target docs
+```
+
+Open `build_docs/docs/html/index.html` to see the class pages, function details and diagrams. CMake creates a Doxyfile from [Doxyfile.in](Doxyfile.in). The project overview comes from [docs/overview.md](docs/overview.md). The full test report also reads the class summaries from the generated XML.
+
+To share the documentation on its own, build the ZIP archive:
+
+```bash
+cmake --build build_docs --target docs_archive
+```
+
+Unpack `build_docs/atm-documentation.zip` and open `html/index.html` in a browser. The documentation works offline.

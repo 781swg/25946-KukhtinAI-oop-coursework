@@ -3,7 +3,7 @@
 #include <stdexcept>
 #include <string>
 
-/** @brief Клиент банка; может владеть несколькими счетами. */
+/// @brief holds the number and name of a bank client
 class Client {
 private:
     std::string number;

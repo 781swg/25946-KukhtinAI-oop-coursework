@@ -88,25 +88,7 @@ void Bank::record(const std::string& cardNumber, const std::string& type, long l
     ++nextOperation;
 }
 
-void Bank::write(std::ostream& out) const {
-    out << "CLIENTS " << clients.size() << '\n';
-    for (const auto& client : clients) out << std::quoted(client.getNumber()) << ' ' << std::quoted(client.getName()) << '\n';
-    out << "ACCOUNTS " << accounts.size() << '\n';
-    for (const auto& account : accounts) {
-        out << std::quoted(account.getNumber()) << ' ' << std::quoted(account.getClientNumber()) << ' '
-            << account.getBalance() << ' ' << account.getHistory().size() << '\n';
-        for (const auto& op : account.getHistory()) {
-            out << op.getNumber() << ' ' << std::quoted(op.getType()) << ' ' << op.getAmount() << ' '
-                << std::quoted(op.getResult()) << ' ' << std::quoted(op.getMessage()) << ' '
-                << std::quoted(op.getCardNumber()) << ' ' << op.getBalanceAfter() << '\n';
-        }
-    }
-    out << "CARDS " << cards.size() << '\n';
-    for (const auto& card : cards) card.write(out);
-    out << "NEXT_OPERATION " << nextOperation << "\nEND\n";
-}
-
-// Читаем во временный банк: некорректный файл не заменяет рабочие данные.
+// load into a new bank so bad data cannot replace the current records
 Bank Bank::read(std::istream& in) {
     Bank bank(false);
     const auto clientCount = section(in, "CLIENTS");

@@ -4,11 +4,11 @@
 #include "card.h"
 #include "client.h"
 #include <istream>
-#include <ostream>
 #include <vector>
 
-/** @brief Банк: владеет реестрами и проверяет связи при загрузке. */
+/// @brief holds the bank records and checks their links when loading
 class Bank {
+    friend class SQLiteStore;
 private:
     std::vector<Client> clients;
     std::vector<Account> accounts;
@@ -27,8 +27,9 @@ public:
     const std::vector<Client>& getClients() const { return clients; }
     const std::vector<Account>& getAccounts() const { return accounts; }
     const std::vector<Card>& getCards() const { return cards; }
+    /// @brief adds a result to the account history and moves to the next operation number
     void record(const std::string& cardNumber, const std::string& type, long long amount,
                 const std::string& result, const std::string& message);
-    void write(std::ostream& out) const;
+    /// @brief loads and checks bank records from the old text format
     static Bank read(std::istream& in);
 };

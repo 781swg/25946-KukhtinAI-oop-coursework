@@ -3,10 +3,7 @@
 #include "atm.h"
 #include <filesystem>
 
-/** @brief Контроллер графического интерфейса, независимый от SDL.
- * Все изменения проходят через ATM. Состояния проверяются перед действиями,
- * поэтому скрытая кнопка не позволяет обойти авторизацию или подтверждение.
- */
+/// @brief manages atm screens and sends user actions to the bank model
 class ATMInterface {
 public:
     enum class Screen { Role, Card, Pin, Menu, Balance, Deposit, Withdraw,
@@ -45,7 +42,7 @@ public:
     bool isAdminMode() const { return adminMode; }
     bool hasIssuedCash() const { return issuedNotes != std::array<int, 3>{}; }
     const std::array<int, 3>& getIssuedNotes() const { return issuedNotes; }
-    /// Забирает уже выданные купюры; повторного списания денег нет.
+    /// @brief marks the cash as collected without taking money again
     void collectCash();
     bool isEntryScreen() const;
     bool isSecretInput() const;
@@ -55,10 +52,12 @@ public:
     void textInput(const std::string& value);
     void backspace();
     void clear();
+    /// @brief checks the current input and moves to the next step
     void submit();
     void openBalance();
     void openDeposit();
     void openWithdraw();
+    /// @brief shows the active account history in a list
     void openHistory();
     void openCassettes();
     void openClients();
@@ -70,9 +69,13 @@ public:
     void openReplenish();
     void changePage(int delta);
     void openReceipt(std::size_t index);
+    /// @brief saves the open receipt as a text file and shows the result
     void saveReceipt();
+    /// @brief adds or removes one note from the selected value
     void changeNotes(int index, int delta);
+    /// @brief completes or cancels the current cash action and shows the result
     void confirmOperation(bool confirmed);
     void back();
+    /// @brief closes both roles and returns to the role selection screen
     void returnCard();
 };

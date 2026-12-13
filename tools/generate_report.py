@@ -65,7 +65,7 @@ def main():
     scenarios = []
     with tempfile.TemporaryDirectory(prefix='atm-console-') as temporary:
         directory = Path(temporary)
-        state = directory / 'state.txt'
+        state = directory / 'state.sqlite3'
 
         def scenario(code, title, commands, expected, *, path=state, returncode=0, binary=exe, extra=(), custom_env=None):
             execution = run([binary, path, *extra], input_text=commands, env=custom_env or env)
@@ -83,7 +83,7 @@ def main():
                  '1\n0001\n1234\n1\n4\n6\n2\nn\n0\n0\n',
                  ['Balance: 1000 RUB', '#1 | Deposit | 600 RUB | Success', '#2 | Withdraw | 600 RUB | Success', 'ATM RECEIPT #2'])
         scenario('S03', 'Администратор: клиенты, счета, карты, реестры, кассеты',
-                 '2\nwrong\n2\nadmin123\n1\nAlice\n2\n0002\n3\n0002\n5678\n4\n5\n1\n1\n1\ny\n5\n1\n0\n0\nn\n9\n0\n0\n',
+                 '2\nwrong\n2\n123\n1\nAlice\n2\n0002\n3\n0002\n5678\n4\n5\n1\n1\n1\ny\n5\n1\n0\n0\nn\n9\n0\n0\n',
                  ['Wrong administrator password', 'Client created: 0002', 'Account created: 0002',
                   'Card issued: 0002', 'Client 0002: Alice', 'Card 0002', 'Cassettes replenished', 'Replenishment cancelled', 'Unknown command'])
         scenario('S04', 'Новый счёт изолирован от учебного',
@@ -94,7 +94,7 @@ def main():
                   'Amount must be a multiple of 100', 'Amount must be positive', 'Insufficient account balance',
                   'Operation not found', 'Invalid operation number', 'Unknown command'])
         scenario('S06', 'Ошибки административных форм не создают объектов',
-                 '2\nadmin123\n1\n   \n2\nmissing\n3\nmissing\n1111\n3\n0001\nabc\n5\n-1\n0\n0\ny\n0\n0\n',
+                 '2\n123\n1\n   \n2\nmissing\n3\nmissing\n1111\n3\n0001\nabc\n5\n-1\n0\n0\ny\n0\n0\n',
                  ['Client number and name must not be empty', 'Unknown client', 'Unknown account',
                   'Invalid card', 'Note count must be non-negative'])
         scenario('S07', 'Неизвестная карта и возврат до PIN',
@@ -103,7 +103,7 @@ def main():
                  '1\n0001\n0000\n0000\n0000\n0\n', ['Attempts left: 2', 'Attempts left: 1', 'Card blocked.'])
         scenario('S09', 'Блокировка сохраняется, другая карта продолжает работать',
                  '1\n0001\n1\n0002\n5678\n1\n0\n0\n', ['Card blocked.', 'Balance: 0 RUB'])
-        corrupt = directory / 'corrupt.txt'
+        corrupt = directory / 'corrupt.sqlite3'
         corrupt.write_text('broken state', encoding='utf-8')
         scenario('S10', 'Повреждённый файл не заменяется учебными данными', '0\n',
                  ['Cannot open simulator:'], path=corrupt, returncode=1)
@@ -115,7 +115,7 @@ def main():
             headless = env.copy()
             headless['SDL_VIDEODRIVER'] = 'dummy'
             scenario('S12', 'SDL: создание окна, один кадр и штатное закрытие', '', [],
-                     path=directory / 'graphical.txt', binary=graphical, extra=('--smoke-test',), custom_env=headless)
+                     path=directory / 'graphical.sqlite3', binary=graphical, extra=('--smoke-test',), custom_env=headless)
             scenario('S13', 'SDL: ошибка загрузки состояния корректно завершает запуск', '',
                      ['Cannot run ATM interface:'], path=corrupt, binary=graphical, returncode=1, custom_env=headless)
         # Cover default-path startup without writing beside the real executable.
@@ -123,7 +123,7 @@ def main():
         shutil.copy2(exe, copied)
         default_run = run([copied], input_text='0\n', env=env)
         scenarios.append({'code': 'S14', 'title': 'Запуск с путём состояния по умолчанию',
-                          'passed': default_run.returncode == 0 and (directory / 'data' / 'atm_state.txt').exists(),
+                          'passed': default_run.returncode == 0 and (directory / 'data' / 'atm_state.sqlite3').exists(),
                           'exit': default_run.returncode, 'missing': []})
         (report / 'S14.log').write_text(default_run.stdout, encoding='utf-8')
 
@@ -143,7 +143,9 @@ def main():
         options += ['-object', str(obj)]
     options += [f'-instr-profile={profile}', r'-ignore-filename-regex=(/tests/|/_deps/|/usr/|/Library/|/opt/)']
     # Source files are explicitly listed to avoid counting vendored libraries and test code.
-    sources = [str(p) for p in ROOT.iterdir() if p.suffix in ('.h', '.cpp')]
+    source_paths = {path for module in ('app', 'my_lib')
+                    for path in (ROOT / module).rglob('*') if path.suffix in ('.h', '.cpp')}
+    sources = [str(path) for path in sorted(source_paths)]
     export = run([cov, 'export', *options, *sources], separate_stderr=True)
     (report / 'coverage-warnings.log').write_text(export.stderr, encoding='utf-8')
     if export.returncode:
@@ -157,7 +159,7 @@ def main():
     if shown.returncode:
         raise RuntimeError(shown.stdout)
     data = coverage['data'][0]
-    files = [file for file in data['files'] if Path(file['filename']).parent == ROOT]
+    files = [file for file in data['files'] if Path(file['filename']).resolve() in source_paths]
     line_count = sum(file['summary']['lines']['count'] for file in files)
     line_covered = sum(file['summary']['lines']['covered'] for file in files)
     line_percent = line_covered * 100 / line_count if line_count else 0
@@ -187,7 +189,7 @@ def main():
     def escape(value): return html.escape(str(value))
     test_rows = ''.join(f'<tr><td>{escape(case.attrib.get("name"))}</td><td>{"FAIL" if case.find("failure") is not None or case.find("error") is not None else ("SKIPPED" if case.find("skipped") is not None else "PASS")}</td></tr>' for case in cases)
     scenario_rows = ''.join(f'<tr><td>{s["code"]}</td><td>{escape(s["title"])}</td><td>{"PASS" if s["passed"] else "FAIL"}</td><td><a href="{s["code"]}.log">Лог</a></td></tr>' for s in scenarios)
-    file_rows = ''.join(f'<tr><td>{escape(Path(f["filename"]).name)}</td><td>{f["summary"]["lines"]["covered"]} / {f["summary"]["lines"]["count"]}</td><td>{f["summary"]["lines"]["percent"]:.2f}%</td><td>{f["summary"]["functions"]["covered"]} / {f["summary"]["functions"]["count"]}</td></tr>' for f in files)
+    file_rows = ''.join(f'<tr><td>{escape(Path(f["filename"]).relative_to(ROOT))}</td><td>{f["summary"]["lines"]["covered"]} / {f["summary"]["lines"]["count"]}</td><td>{f["summary"]["lines"]["percent"]:.2f}%</td><td>{f["summary"]["functions"]["covered"]} / {f["summary"]["functions"]["count"]}</td></tr>' for f in files)
     classes = ''.join('<tr>' + ''.join(f'<td>{escape(cell)}</td>' for cell in row) + '</tr>' for row in class_rows)
     body = f'''<!doctype html><html lang="ru"><meta charset="utf-8"><title>Проверка симулятора банкомата</title>
 <style>body{{font:16px/1.6 system-ui,sans-serif;max-width:1120px;margin:40px auto;padding:0 24px;color:#18362a;background:#fafcf9}}h1,h2{{line-height:1.2}}table{{border-collapse:collapse;width:100%;margin:16px 0 32px}}td,th{{border:1px solid #c5d5ca;padding:8px 12px;text-align:left}}th{{background:#e8f0e9}}a{{color:#17643b}}code{{background:#e8f0e9}}.stats{{font-size:22px;border-left:5px solid #22824b;padding:12px 20px}}details{{margin:20px 0}}</style>
@@ -200,7 +202,7 @@ def main():
 <h2>Сквозные консольные сценарии</h2><table><tr><th>ID</th><th>Сценарий</th><th>Результат</th><th>Подробности</th></tr>{scenario_rows}</table>
 <h2>Модель и Doxygen</h2><p>Transaction — абстрактный класс. DepositTransaction и WithdrawTransaction переопределяют apply(). ATM::execute вызывает их через const Transaction&amp;, выбирая алгоритм по фактическому типу. Паттерн «Команда» отделяет исполнение операции от авторизации, журнала и сохранения.</p><table><tr><th>Класс</th><th>Описание из Doxygen</th><th>Базовый класс</th></tr>{classes}</table>
 <details><summary>Все тесты ({len(cases)})</summary><table><tr><th>Тест</th><th>Результат</th></tr>{test_rows}</table></details>
-<p>Воспроизведение: <code>cmake --build build_quality --target report</code>. Учебные данные: карта 0001, PIN 1234; администратор admin123. Для отчёта используются временные данные, пользовательский файл не меняется.</p></html>'''
+<p>Воспроизведение: <code>cmake --build build_quality --target report</code>. Учебные данные: карта 0001, PIN 1234; администратор 123. Для отчёта используются временные данные, пользовательский файл не меняется.</p></html>'''
     (report / 'report.html').write_text(body, encoding='utf-8')
     markdown = f'# Отчёт о проверке банкомата\n\nДата: {timestamp}\n\nТесты: {len(cases)-failures-skipped}/{len(cases)}. Сценарии: {len(scenarios)-scenario_failures}/{len(scenarios)}. Покрытие строк: {line_percent:.2f}% ({line_covered}/{line_count}). Функции: {functions_covered}/{functions}.\n\nПодробный отчёт: [report.html](report.html). Документация: [Doxygen](../docs/html/index.html). Построчные данные: [LLVM](coverage/index.html).\n\n'
     markdown += '\n'.join(f'- {s["code"]}: {s["title"]} — {"PASS" if s["passed"] else "FAIL"}' for s in scenarios)
@@ -214,7 +216,7 @@ def main():
     snapshot += 'Полные артефакты после генерации: `build_quality/report/report.html`, `build_quality/docs/html/index.html`, `build_quality/quality_artifacts.zip`.\n\n## Покрытие по файлам\n\n| Файл | Строки | Процент | Функции |\n|---|---:|---:|---:|\n'
     for file in files:
         stats = file['summary']
-        snapshot += f'| {Path(file["filename"]).name} | {stats["lines"]["covered"]}/{stats["lines"]["count"]} | {stats["lines"]["percent"]:.2f}% | {stats["functions"]["covered"]}/{stats["functions"]["count"]} |\n'
+        snapshot += f'| {Path(file["filename"]).relative_to(ROOT)} | {stats["lines"]["covered"]}/{stats["lines"]["count"]} | {stats["lines"]["percent"]:.2f}% | {stats["functions"]["covered"]}/{stats["functions"]["count"]} |\n'
     snapshot += '\n## Сценарии\n\n' + '\n'.join(f'- {s["code"]}: {s["title"]} — {"PASS" if s["passed"] else "FAIL"}.' for s in scenarios)
     snapshot += '\n\n## Классы из Doxygen XML\n\n| Класс | Назначение | Базовый класс |\n|---|---|---|\n'
     snapshot += '\n'.join('| ' + ' | '.join(row) + ' |' for row in class_rows)

@@ -16,7 +16,6 @@ void rectangle(SDL_Renderer* renderer, int x, int y, int w, int h, SDL_Color col
     SDL_RenderFillRect(renderer, &area);
 }
 
-// Маленький растровый шрифт: каждая буква состоит из сетки 5 на 7 пикселей.
 void text(SDL_Renderer* renderer, const std::string& value, int x, int y,
           int scale, SDL_Color color) {
     static const unsigned char font[36][7] = {
@@ -384,7 +383,7 @@ bool handleEvent(ATMInterface& ui, const SDL_Event& event, const std::vector<But
             }
             *pointer = {};
         }
-        // Losing focus or pressing Escape cancels a drag without moving money.
+        // losing focus or pressing escape cancels a drag without moving cash
         if ((event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) ||
             (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE) || event.type == SDL_QUIT) *pointer = {};
     }

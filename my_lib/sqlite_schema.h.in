@@ -1,0 +1,5 @@
+#pragma once
+
+inline constexpr const char* sqliteSchema = R"sql(
+@ATM_SQLITE_SCHEMA@
+)sql";

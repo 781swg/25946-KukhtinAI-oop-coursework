@@ -1,15 +1,18 @@
+/** @file atm_mockup.cpp @brief starts the sdl window and runs its event loop */
+
 #include "atm_view.h"
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
 
+/// @brief starts sdl and runs the atm window until the user closes it
 int main(int argc, char** argv) {
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
     int result = 0;
     try {
         const auto path = argc > 1 ? std::filesystem::absolute(argv[1]) :
-            std::filesystem::absolute(argv[0]).parent_path() / "data" / "atm_state.txt";
+            std::filesystem::absolute(argv[0]).parent_path() / "data" / "atm_state.sqlite3";
         ATM atm({20, 10, 3}, path.string());
         ATMInterface ui(atm, path.parent_path() / "receipts");
         if (SDL_Init(SDL_INIT_VIDEO) != 0) throw std::runtime_error(SDL_GetError());
@@ -23,7 +26,7 @@ int main(int argc, char** argv) {
         std::vector<Button> buttons;
         PointerState pointer;
         bool running = true;
-        // Автоматическая проверка запуска SDL: один кадр и штатное закрытие.
+        // draw one frame and close the window during the start test
         if (argc > 2 && std::string(argv[2]) == "--smoke-test") {
             SDL_Event quit{};
             quit.type = SDL_QUIT;

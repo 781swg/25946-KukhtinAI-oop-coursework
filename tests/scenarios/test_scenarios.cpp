@@ -1,5 +1,6 @@
 #include "atm_interface.h"
 #include <gtest/gtest.h>
+#include "../sqlite_test_helpers.h"
 #include <chrono>
 #include <fstream>
 #include <limits>
@@ -20,13 +21,13 @@ protected:
         ASSERT_EQ(ui.getScreen(), Screen::Menu);
     }
     void admin(ATMInterface& ui) {
-        ui.chooseAdmin(); enter(ui, "admin123");
+        ui.chooseAdmin(); enter(ui, "123");
         ASSERT_EQ(ui.getScreen(), Screen::AdminMenu);
     }
 };
 
 TEST_F(Scenario, AdministratorCreatesTwoAccountsThenClientsUseThemAcrossRestart) {
-    const auto file = directory / "state.txt";
+    const auto file = directory / "state.sqlite3";
     {
         ATM atm({20, 10, 3}, file.string());
         ATMInterface ui(atm);
@@ -143,7 +144,7 @@ TEST_F(Scenario, InvalidAdminFormsCanBeCorrectedAndPINNeverAppearsInResult) {
 }
 
 TEST_F(Scenario, ReplenishmentCancellationAndWriteFailureDoNotCreateMoney) {
-    const auto file = directory / "state.txt";
+    const auto file = directory / "state.sqlite3";
     ATM atm({20, 10, 3}, file.string()); ATMInterface ui(atm);
     admin(ui); ui.openReplenish(); ui.submit();
     EXPECT_EQ(ui.getScreen(), Screen::Replenish);
@@ -151,8 +152,8 @@ TEST_F(Scenario, ReplenishmentCancellationAndWriteFailureDoNotCreateMoney) {
     EXPECT_EQ(ui.getMessage(), "Replenishment cancelled");
     EXPECT_EQ(atm.getCash(), 10000);
     ui.back(); ui.openReplenish(); ui.changeNotes(1, 1); ui.submit();
-    std::filesystem::create_directory(file.string() + ".tmp");
-    ui.submit(); EXPECT_NE(ui.getMessage().find("Cannot write state"), std::string::npos);
+    blockDatabaseWrites(file);
+    ui.submit(); EXPECT_NE(ui.getMessage().find("test write failure"), std::string::npos);
     EXPECT_EQ(atm.getCash(), 10000);
 }
 
@@ -172,14 +173,14 @@ TEST_F(Scenario, InputBoundsAndNoteLimitsDoNotOverflow) {
 }
 
 TEST_F(Scenario, ReceiptCannotOverwriteStateAndExportFailuresAreVisible) {
-    const auto file = directory / "state.txt";
+    const auto file = directory / "state.sqlite3";
     ATM atm({20, 10, 3}, file.string());
     ATMInterface ui(atm, directory / "not-a-directory");
     login(ui); atm.deposit({1, 0, 0});
     const auto id = atm.getHistory().back().getNumber();
     EXPECT_THROW(atm.saveReceipt(id, file.string()), std::invalid_argument);
-    EXPECT_THROW(atm.saveReceipt(id, file.string() + ".bak"), std::invalid_argument);
-    EXPECT_THROW(atm.saveReceipt(id, file.string() + ".tmp"), std::invalid_argument);
+    EXPECT_THROW(atm.saveReceipt(id, file.string() + "-wal"), std::invalid_argument);
+    EXPECT_THROW(atm.saveReceipt(id, file.string() + "-journal"), std::invalid_argument);
     std::filesystem::create_hard_link(file, directory / "alias.txt");
     EXPECT_THROW(atm.saveReceipt(id, (directory / "alias.txt").string()), std::invalid_argument);
     { std::ofstream out(directory / "not-a-directory"); out << "blocked"; }
@@ -190,18 +191,15 @@ TEST_F(Scenario, ReceiptCannotOverwriteStateAndExportFailuresAreVisible) {
     EXPECT_EQ(restored.getBalance(), 1100);
 }
 
-TEST_F(Scenario, StateHeaderCashAndBackupValidation) {
-    const auto file = directory / "state.txt";
-    auto reject = [&](const std::string& text) {
-        { std::ofstream out(file); out << text; }
-        EXPECT_THROW((ATM({0, 0, 0}, file.string())), std::exception);
-    };
-    reject("ATM_STATE 2\n0 0 0");
-    reject("ATM_STATE 1\n-1 0 0");
-    reject("ATM_STATE 1\n2147483647 0 0");
-    std::filesystem::remove(file);
-    std::filesystem::create_directory(file);
-    EXPECT_THROW((ATM({0, 0, 0}, file.string())), std::exception);
+TEST_F(Scenario, InvalidDatabaseVersionOrCashCannotBeLoaded) {
+    const auto file = directory / "state.sqlite3";
+    { ATM initial({20, 10, 3}, file.string()); }
+    runSql(file, "PRAGMA user_version = 2");
+    EXPECT_THROW((ATM({0, 0, 0}, file.string())), std::runtime_error);
+    runSql(file, "PRAGMA user_version = 1; UPDATE cassettes SET note_count = 2147483647");
+    EXPECT_THROW((ATM({0, 0, 0}, file.string())), std::runtime_error);
+    runSql(file, "DELETE FROM cassettes WHERE denomination = 100");
+    EXPECT_THROW((ATM({0, 0, 0}, file.string())), std::runtime_error);
     EXPECT_THROW((ATM({std::numeric_limits<int>::max(), 0, 0})), std::overflow_error);
 }
 
@@ -237,25 +235,14 @@ TEST_F(Scenario, LongSequencePreservesCashAndAccountConservation) {
     EXPECT_THROW(atm.getBalance(), std::logic_error);
 }
 
-TEST_F(Scenario, ExhaustedOperationNumbersAndInvalidBackupDoNotChangeState) {
-    const auto file = directory / "state.txt";
+TEST_F(Scenario, ExhaustedOperationNumbersDoNotChangeState) {
+    const auto file = directory / "state.sqlite3";
     { ATM initial({20, 10, 3}, file.string()); }
-    std::ifstream in(file);
-    std::string text((std::istreambuf_iterator<char>(in)), {});
-    const auto pos = text.find("NEXT_OPERATION 1");
-    ASSERT_NE(pos, std::string::npos);
-    text.replace(pos, std::string("NEXT_OPERATION 1").size(), "NEXT_OPERATION 18446744073709551615");
-    { std::ofstream out(file); out << text; }
+    runSql(file, "UPDATE metadata SET next_operation = '18446744073709551615'");
     ATM exhausted({0, 0, 0}, file.string());
-    exhausted.insertCard("0001"); ASSERT_TRUE(exhausted.login("1234"));
+    exhausted.insertCard("0001");
+    ASSERT_TRUE(exhausted.login("1234"));
     EXPECT_THROW(exhausted.deposit({1, 0, 0}), std::overflow_error);
     EXPECT_EQ(exhausted.getBalance(), 1000);
     EXPECT_TRUE(exhausted.getHistory().empty());
-    exhausted.logout();
-    std::filesystem::remove(file);
-    ATM normal({20, 10, 3}, file.string());
-    normal.insertCard("0001"); ASSERT_TRUE(normal.login("1234"));
-    std::filesystem::create_directory(file.string() + ".bak");
-    EXPECT_THROW(normal.withdraw(100), std::runtime_error);
-    EXPECT_EQ(normal.getBalance(), 1000);
 }

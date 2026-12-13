@@ -1,6 +1,7 @@
 #include "atm_interface.h"
 
 #include <gtest/gtest.h>
+#include "../sqlite_test_helpers.h"
 #include <filesystem>
 #include <chrono>
 
@@ -173,7 +174,7 @@ TEST_F(InterfaceTest, ControlsFromOtherScreensCannotChangeMoney) {
 }
 
 TEST_F(InterfaceTest, DifferentCardsShowTheirOwnAccount) {
-    ASSERT_TRUE(atm.loginAdmin("admin123"));
+    ASSERT_TRUE(atm.loginAdmin("123"));
     auto client = atm.createClient("Alice");
     auto account = atm.createAccount(client);
     auto card = atm.issueCard(account, "5678");
@@ -194,7 +195,7 @@ TEST(InterfaceStorage, ChangesSurviveRestartAndFileErrorsAreShown) {
     auto root = std::filesystem::temp_directory_path() / ("atm-ui-" + std::to_string(
         std::chrono::high_resolution_clock::now().time_since_epoch().count()));
     std::filesystem::create_directory(root);
-    auto path = root / "state.txt";
+    auto path = root / "state.sqlite3";
     {
         ATM atm({20, 10, 3}, path.string());
         ATMInterface ui(atm);
@@ -212,13 +213,13 @@ TEST(InterfaceStorage, ChangesSurviveRestartAndFileErrorsAreShown) {
         ui.openDeposit();
         ui.changeNotes(0, 1);
         ui.submit();
-        std::filesystem::create_directory(path.string() + ".tmp");
+        blockDatabaseWrites(path);
         ui.submit();
         EXPECT_EQ(ui.getScreen(), Screen::Message);
-        EXPECT_NE(ui.getMessage().find("Cannot write state"), std::string::npos);
+        EXPECT_NE(ui.getMessage().find("test write failure"), std::string::npos);
         EXPECT_EQ(ui.getBalance(), 1100);
     }
-    std::filesystem::remove_all(path.string() + ".tmp");
+    runSql(path, "DROP TRIGGER stop_save");
     {
         ATM restored({0, 0, 0}, path.string());
         restored.insertCard("0001");

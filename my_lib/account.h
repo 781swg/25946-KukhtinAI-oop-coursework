@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-/** @brief Счёт клиента: целочисленный баланс и журнал результатов операций. */
+/// @brief holds a client account with a balance and history
 class Account {
 private:
     std::string number;
@@ -18,10 +18,13 @@ public:
     const std::string& getClientNumber() const { return clientNumber; }
     int getBalance() const { return balance; }
     const std::vector<Operation>& getHistory() const { return history; }
+    /// @brief adds an operation to the history if there is room
     void record(const Operation& operation) {
         if (history.size() >= 100000) throw std::overflow_error("Account history limit exceeded");
         history.push_back(operation);
     }
+    /// @brief adds a positive amount without going over the balance limit
     void deposit(int amount);
+    /// @brief takes a positive amount from the account if there is enough money
     void withdraw(int amount);
 };

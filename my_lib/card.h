@@ -1,12 +1,11 @@
 #pragma once
 
-#include <iomanip>
-#include <ostream>
 #include <stdexcept>
 #include <string>
 
-/** @brief Учебная карта: один счёт, PIN и независимый счётчик ошибок. */
+/// @brief links a client card to an account and tracks failed pin tries
 class Card {
+    friend class SQLiteStore;
 private:
     std::string number;
     std::string accountNumber;
@@ -27,14 +26,11 @@ public:
     const std::string& getAccountNumber() const { return accountNumber; }
     bool isBlocked() const { return failedAttempts == 3; }
     int getRemainingAttempts() const { return 3 - failedAttempts; }
+    /// @brief checks the pin and resets the failed count after a succesful login
     bool login(const std::string& enteredPin) {
         if (isBlocked()) return false;
         if (pin != enteredPin) { ++failedAttempts; return false; }
         failedAttempts = 0;
         return true;
-    }
-    void write(std::ostream& out) const {
-        out << std::quoted(number) << ' ' << std::quoted(accountNumber) << ' '
-            << std::quoted(pin) << ' ' << failedAttempts << '\n';
     }
 };

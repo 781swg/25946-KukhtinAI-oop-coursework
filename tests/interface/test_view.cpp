@@ -56,7 +56,6 @@ protected:
         EXPECT_TRUE(handleEvent(ui, event, buttons)); draw();
     }
     void type(const std::string& text) {
-        // SDL_TEXTINPUT carries up to 31 UTF-8 bytes.
         for (std::size_t offset = 0; offset < text.size(); offset += 30) {
             SDL_Event event{}; event.type = SDL_TEXTINPUT;
             const auto part = text.substr(offset, 30);
@@ -72,7 +71,7 @@ protected:
 TEST_F(View, AllScreensUseRealSDLButtonsAndKeyboard) {
     draw("01_role");
     click(Action::Admin); draw("02_admin_login");
-    enter("bad"); type("admin123"); key(SDLK_RETURN, true);
+    enter("bad"); type("123"); key(SDLK_RETURN, true);
     EXPECT_EQ(ui.getScreen(), ATMInterface::Screen::AdminLogin);
     key(SDLK_KP_ENTER); draw("03_admin_menu");
     click(Action::CreateClient); enter("Алексей Ёжиков"); draw("04_admin_result"); click(Action::Back);
@@ -139,15 +138,15 @@ TEST_F(View, CardAndNoteDraggingAndTakingCashUseTheSameBankingModel) {
         EXPECT_EQ(pointer.item, PointerState::Item::None);
     };
     draw(); click(Action::Client);
-    drag(700, 640, 20, 20); // Wrong slot: no session.
+    drag(700, 640, 20, 20);
     EXPECT_FALSE(atm.hasCard());
     drag(700, 640, 400, 457);
     EXPECT_EQ(ui.getScreen(), ATMInterface::Screen::Pin);
     enter("1234");
     click(Action::Deposit);
-    drag(230, 640, 400, 510); // 100 RUB into the cash slot.
-    drag(380, 640, 400, 510); // 500 RUB.
-    drag(540, 640, 20, 20); // 1000 RUB missed: not accepted.
+    drag(230, 640, 400, 510);
+    drag(380, 640, 400, 510);
+    drag(540, 640, 20, 20);
     EXPECT_EQ(ui.getDepositTotal(), 600);
     EXPECT_EQ(atm.getBalance(), 1000);
     click(Action::Submit); click(Action::Submit);
@@ -157,7 +156,7 @@ TEST_F(View, CardAndNoteDraggingAndTakingCashUseTheSameBankingModel) {
     EXPECT_EQ(ui.getIssuedNotes(), (std::array<int, 3>{1, 1, 0}));
     drag(400, 517, 400, 650);
     EXPECT_FALSE(ui.hasIssuedCash());
-    EXPECT_EQ(atm.getBalance(), 1000); // Taking cash must not debit twice.
+    EXPECT_EQ(atm.getBalance(), 1000); // taking cash must not charge the account again
     EXPECT_EQ(ui.getDetails(), "Cash collected");
     ui.collectCash(); EXPECT_EQ(atm.getBalance(), 1000);
 }
@@ -171,7 +170,7 @@ TEST_F(View, ClickWithoutDraggingAndLostFocusNeverDuplicateNotes) {
     EXPECT_TRUE(handleEvent(ui, event, buttons, &pointer));
     event.type = SDL_MOUSEBUTTONUP;
     EXPECT_TRUE(handleEvent(ui, event, buttons, &pointer));
-    EXPECT_EQ(ui.getNotes()[0], 1); // A click adds only once.
+    EXPECT_EQ(ui.getNotes()[0], 1);
     event.type = SDL_MOUSEBUTTONDOWN;
     EXPECT_TRUE(handleEvent(ui, event, buttons, &pointer));
     event.type = SDL_MOUSEMOTION; event.motion.x = 400; event.motion.y = 510;
@@ -184,11 +183,11 @@ TEST_F(View, ClickWithoutDraggingAndLostFocusNeverDuplicateNotes) {
 }
 
 TEST_F(View, UnicodeInputKeepsWholeLettersAtTheLengthLimit) {
-    ui.chooseAdmin(); enter("admin123"); ui.openCreateClient();
+    ui.chooseAdmin(); enter("123"); ui.openCreateClient();
     std::string name;
     for (int i = 0; i < 59; ++i) name += "Ж";
     ui.textInput(name + "a");
-    ui.textInput("Я"); // Two-byte letter does not fit in the one remaining byte.
+    ui.textInput("Я"); // this letter needs two bytes and only one is left
     EXPECT_EQ(ui.getInput(), name + "a");
     draw(); ui.backspace(); EXPECT_EQ(ui.getInput(), name);
     ui.textInput("Я"); EXPECT_EQ(ui.getInput().size(), 120u);

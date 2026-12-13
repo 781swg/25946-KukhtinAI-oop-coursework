@@ -1,3 +1,5 @@
+/** @file main.cpp @brief runs the console menus for the client and administrator */
+
 #include "atm.h"
 
 #include <filesystem>
@@ -39,6 +41,7 @@ void showCassettes(const ATM& atm) {
     std::cout << "Total cash: " << atm.getCash() << " RUB\n";
 }
 
+/// @brief runs the administrator menu until the user signs out
 void adminMenu(ATM& atm) {
     std::string choice;
     while (true) {
@@ -97,6 +100,7 @@ void adminMenu(ATM& atm) {
     atm.logoutAdmin();
 }
 
+/// @brief checks the pin and runs the client menu until the card is returned
 void clientMenu(ATM& atm, const std::filesystem::path& receiptDirectory) {
     std::string pin;
     while (!atm.isBlocked()) {
@@ -163,10 +167,11 @@ void clientMenu(ATM& atm, const std::filesystem::path& receiptDirectory) {
     }
 }
 
+/// @brief starts the console atm and lets the user choose a role
 int main(int argc, char** argv) {
     try {
         const auto statePath = argc > 1 ? std::filesystem::absolute(argv[1]) :
-            std::filesystem::absolute(argv[0]).parent_path() / "data" / "atm_state.txt";
+            std::filesystem::absolute(argv[0]).parent_path() / "data" / "atm_state.sqlite3";
         ATM atm({20, 10, 3}, statePath.string());
         std::cout << "ATM simulator\nFirst-run demo card: 0001, PIN: 1234\nState: " << statePath << '\n';
         std::string choice;

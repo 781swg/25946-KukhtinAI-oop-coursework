@@ -2,7 +2,7 @@
 
 #include <stdexcept>
 
-/** @brief Кассета с одним номиналом и неотрицательным количеством купюр. */
+/// @brief holds a note value and a count of the notes
 class CashCassette {
 private:
     int denomination;

@@ -72,7 +72,7 @@ TEST(Model, PolymorphicTransactionsExecuteDifferentMoneyAlgorithms) {
     EXPECT_EQ(cash[0].getCount(), 1);
 }
 
-TEST(Model, BankRoundTripAndConstLookup) {
+TEST(Model, BankRecordAndConstLookup) {
     Bank bank;
     EXPECT_THROW(bank.getCard("missing"), std::invalid_argument);
     EXPECT_THROW(bank.getAccount("missing"), std::invalid_argument);
@@ -82,11 +82,7 @@ TEST(Model, BankRoundTripAndConstLookup) {
     EXPECT_EQ(constBank.getCard("0001").getNumber(), "0001");
     EXPECT_EQ(constBank.getAccount("0001").getBalance(), 1000);
     bank.record("0001", "Deposit", 100, "Rejected", "Example");
-    std::stringstream stream;
-    bank.write(stream);
-    Bank restored = Bank::read(stream);
-    EXPECT_EQ(restored.getClients()[0].getName(), "Demo client");
-    EXPECT_EQ(restored.getAccount("0001").getHistory()[0].getMessage(), "Example");
+    EXPECT_EQ(constBank.getAccount("0001").getHistory().at(0).getMessage(), "Example");
 }
 
 TEST(Model, BankRejectsMalformedSectionsAndReferences) {

@@ -1,6 +1,7 @@
 #include "atm.h"
 
 #include <gtest/gtest.h>
+#include "../sqlite_test_helpers.h"
 #include <limits>
 #include <filesystem>
 #include <fstream>
@@ -168,11 +169,11 @@ TEST_F(ATMTest, EveryRepresentableSmallAmountCanBeDispensed) {
 TEST_F(ATMTest, AdministratorActionsRequireSeparateLogin) {
     EXPECT_THROW(atm.createClient("Alice"), std::logic_error);
     EXPECT_THROW(atm.replenish({1, 0, 0}), std::logic_error);
-    EXPECT_THROW(atm.loginAdmin("admin123"), std::logic_error);
+    EXPECT_THROW(atm.loginAdmin("123"), std::logic_error);
     atm.ejectCard();
-    EXPECT_FALSE(atm.loginAdmin("wrong"));
+    EXPECT_FALSE(atm.loginAdmin("admin123"));
     EXPECT_THROW(atm.getAccounts(), std::logic_error);
-    ASSERT_TRUE(atm.loginAdmin("admin123"));
+    ASSERT_TRUE(atm.loginAdmin("123"));
     EXPECT_THROW(atm.insertCard(card), std::logic_error);
     atm.logoutAdmin();
     EXPECT_THROW(atm.getClients(), std::logic_error);
@@ -180,7 +181,7 @@ TEST_F(ATMTest, AdministratorActionsRequireSeparateLogin) {
 
 TEST_F(ATMTest, SeveralClientsAndAccountsAreIndependent) {
     atm.ejectCard();
-    ASSERT_TRUE(atm.loginAdmin("admin123"));
+    ASSERT_TRUE(atm.loginAdmin("123"));
     auto alice = atm.createClient("Alice");
     auto bob = atm.createClient("Bob");
     auto a1 = atm.createAccount(alice), a2 = atm.createAccount(alice), b1 = atm.createAccount(bob);
@@ -213,7 +214,7 @@ TEST_F(ATMTest, SeveralClientsAndAccountsAreIndependent) {
 
 TEST_F(ATMTest, CardsForSameAccountShareBalanceButHaveIndependentPINBlocks) {
     atm.ejectCard();
-    ASSERT_TRUE(atm.loginAdmin("admin123"));
+    ASSERT_TRUE(atm.loginAdmin("123"));
     auto second = atm.issueCard("0001", "5678");
     atm.logoutAdmin();
     atm.insertCard(card);
@@ -229,7 +230,7 @@ TEST_F(ATMTest, CardsForSameAccountShareBalanceButHaveIndependentPINBlocks) {
 
 TEST_F(ATMTest, ReplenishmentDoesNotCreateAccountMoney) {
     atm.ejectCard();
-    ASSERT_TRUE(atm.loginAdmin("admin123"));
+    ASSERT_TRUE(atm.loginAdmin("123"));
     atm.replenish({2, 1, 1});
     EXPECT_EQ(atm.getCash(), 11700);
     EXPECT_THROW(atm.replenish({-1, 0, 0}), std::invalid_argument);
@@ -245,7 +246,7 @@ TEST_F(ATMTest, ReplenishmentDoesNotCreateAccountMoney) {
 
 TEST_F(ATMTest, FailedCreationDoesNotConsumeNumbers) {
     atm.ejectCard();
-    ASSERT_TRUE(atm.loginAdmin("admin123"));
+    ASSERT_TRUE(atm.loginAdmin("123"));
     EXPECT_THROW(atm.createClient("   "), std::invalid_argument);
     EXPECT_THROW(atm.createAccount("missing"), std::invalid_argument);
     EXPECT_THROW(atm.issueCard("0001", "abc"), std::invalid_argument);
@@ -261,7 +262,7 @@ protected:
         const auto stamp = std::chrono::high_resolution_clock::now().time_since_epoch().count();
         directory = std::filesystem::temp_directory_path() / ("atm-test-" + std::to_string(stamp));
         ASSERT_TRUE(std::filesystem::create_directory(directory));
-        file = directory / "state.txt";
+        file = directory / "state.sqlite3";
     }
     void TearDown() override {
         std::error_code error;
@@ -279,7 +280,7 @@ TEST_F(StateTest, RestartRestoresAccountsCashHistoryAndCardBlocking) {
     std::string newCard;
     {
         ATM atm({20, 10, 3}, file.string());
-        ASSERT_TRUE(atm.loginAdmin("admin123"));
+        ASSERT_TRUE(atm.loginAdmin("123"));
         auto client = atm.createClient("Alice Smith");
         auto account = atm.createAccount(client);
         newCard = atm.issueCard(account, "0123");
@@ -314,7 +315,7 @@ TEST_F(StateTest, RestartRestoresAccountsCashHistoryAndCardBlocking) {
     restored.deposit({1, 0, 0});
     EXPECT_GT(restored.getHistory().back().getNumber(), lastId);
     restored.ejectCard();
-    ASSERT_TRUE(restored.loginAdmin("admin123"));
+    ASSERT_TRUE(restored.loginAdmin("123"));
     EXPECT_EQ(restored.getClients().back().getName(), "Alice Smith");
     EXPECT_EQ(restored.createClient("Bob"), "0003");
     EXPECT_EQ(restored.createAccount("0003"), "0003");
@@ -350,18 +351,23 @@ TEST_F(StateTest, WriteFailureRollsBackMoneyHistoryAndCreation) {
     ATM atm({20, 10, 3}, file.string());
     atm.insertCard("0001");
     ASSERT_TRUE(atm.login("1234"));
-    const auto original = contents();
-    std::filesystem::create_directory(file.string() + ".tmp");
+    blockDatabaseWrites(file);
     EXPECT_THROW(atm.deposit({1, 0, 0}), std::runtime_error);
     EXPECT_THROW(atm.withdraw(100), std::runtime_error);
     EXPECT_EQ(atm.getBalance(), 1000);
     EXPECT_EQ(atm.getCash(), 10000);
     EXPECT_TRUE(atm.getHistory().empty());
-    EXPECT_EQ(contents(), original);
     atm.ejectCard();
-    ASSERT_TRUE(atm.loginAdmin("admin123"));
+    ASSERT_TRUE(atm.loginAdmin("123"));
     EXPECT_THROW(atm.createClient("Alice"), std::runtime_error);
     EXPECT_EQ(atm.getClients().size(), 1u);
+    runSql(file, "DROP TRIGGER stop_save");
+    ATM restored({0, 0, 0}, file.string());
+    restored.insertCard("0001");
+    ASSERT_TRUE(restored.login("1234"));
+    EXPECT_EQ(restored.getBalance(), 1000);
+    EXPECT_EQ(restored.getCash(), 10000);
+    EXPECT_TRUE(restored.getHistory().empty());
 }
 
 TEST_F(StateTest, CorruptFileIsNotSilentlyReplacedWithDemoData) {
@@ -371,31 +377,65 @@ TEST_F(StateTest, CorruptFileIsNotSilentlyReplacedWithDemoData) {
     EXPECT_EQ(contents(), original);
 }
 
-TEST_F(StateTest, MissingPrimaryRecoversBackup) {
+TEST_F(StateTest, LegacyBackupIsImportedOnlyOnce) {
+    const auto legacy = directory / "state.txt.bak";
     {
-        ATM atm({20, 10, 3}, file.string());
-        atm.insertCard("0001");
-        ASSERT_TRUE(atm.login("1234"));
-        atm.deposit({1, 0, 0});
+        std::ofstream out(legacy);
+        out << "ATM_STATE 1\n21 10 3\n"
+               "CLIENTS 1\n\"0001\" \"Demo client\"\n"
+               "ACCOUNTS 1\n\"0001\" \"0001\" 1100 1\n"
+               "1 \"Deposit\" 100 \"Success\" \"Imported\" \"0001\" 1100\n"
+               "CARDS 1\n\"0001\" \"0001\" \"1234\" 2\nNEXT_OPERATION 2\nEND\n";
     }
-    std::filesystem::rename(file, file.string() + ".bak");
+    {
+        ATM restored({0, 0, 0}, file.string());
+        restored.insertCard("0001");
+        EXPECT_EQ(restored.getRemainingAttempts(), 1);
+        ASSERT_TRUE(restored.login("1234"));
+        EXPECT_EQ(restored.getBalance(), 1100);
+        EXPECT_EQ(restored.getCash(), 10100);
+        EXPECT_EQ(restored.getHistory().at(0).getMessage(), "Imported");
+        restored.deposit({1, 0, 0});
+        EXPECT_EQ(restored.getHistory().back().getNumber(), 2u);
+    }
+    EXPECT_TRUE(std::filesystem::exists(legacy));
     ATM restored({0, 0, 0}, file.string());
     restored.insertCard("0001");
     ASSERT_TRUE(restored.login("1234"));
-    EXPECT_EQ(restored.getBalance(), 1100);
-    EXPECT_EQ(restored.getCash(), 10100);
-    EXPECT_TRUE(std::filesystem::exists(file));
+    EXPECT_EQ(restored.getBalance(), 1200);
 }
 
 TEST_F(StateTest, MalformedReferencesAndTruncatedFileAreRejected) {
     { ATM atm({20, 10, 3}, file.string()); }
     const auto original = contents();
-    auto bad = original;
-    auto pos = bad.find("\"0001\" \"0001\" 1000");
-    ASSERT_NE(pos, std::string::npos);
-    bad.replace(pos, std::string("\"0001\" \"0001\" 1000").size(), "\"0001\" \"9999\" 1000");
-    { std::ofstream out(file); out << bad; }
+    runSql(file, "UPDATE accounts SET client_number = '9999'");
     EXPECT_THROW((ATM({20, 10, 3}, file.string())), std::exception);
-    { std::ofstream out(file); out << original.substr(0, original.size() / 2); }
+    { std::ofstream out(file, std::ios::binary); out << original.substr(0, original.size() / 2); }
     EXPECT_THROW((ATM({20, 10, 3}, file.string())), std::exception);
+}
+
+TEST_F(StateTest, StaleInstancesDoNotOverwriteNewData) {
+    ATM first({20, 10, 3}, file.string());
+    ATM second({0, 0, 0}, file.string());
+    ASSERT_TRUE(first.loginAdmin("123"));
+    ASSERT_TRUE(second.loginAdmin("123"));
+    EXPECT_EQ(first.createClient("First"), "0002");
+    EXPECT_THROW(second.createClient("Stale"), std::runtime_error);
+    ASSERT_EQ(second.getClients().size(), 1u);
+    ATM reopened({0, 0, 0}, file.string());
+    ASSERT_TRUE(reopened.loginAdmin("123"));
+    ASSERT_EQ(reopened.getClients().size(), 2u);
+    EXPECT_EQ(reopened.getClients().back().getName(), "First");
+}
+
+TEST_F(StateTest, NamesWithQuotesAndUnicodeSurviveStorage) {
+    {
+        ATM atm({20, 10, 3}, file.string());
+        ASSERT_TRUE(atm.loginAdmin("123"));
+        EXPECT_EQ(atm.createClient("Алексей O'Neil"), "0002");
+    }
+    ATM restored({0, 0, 0}, file.string());
+    ASSERT_TRUE(restored.loginAdmin("123"));
+    ASSERT_EQ(restored.getClients().size(), 2u);
+    EXPECT_EQ(restored.getClients().back().getName(), "Алексей O'Neil");
 }

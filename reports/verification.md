@@ -1,12 +1,12 @@
 # Результаты проверки симулятора банкомата
 
-Сформировано: 2026-12-10T07:59:01+07:00. Файл автоматически создаётся `tools/generate_report.py`.
+Сформировано: 2026-12-13T17:53:19+07:00. Файл автоматически создаётся `tools/generate_report.py`.
 
-- Google Test / CTest: 58/58, пропущено 0.
+- Google Test / CTest: 60/60, пропущено 0.
 - Сквозные сценарии: 14/14.
-- Строки: 98.94% (1399/1414).
-- Функции: 154/154.
-- Ветви: 90.20% (994/1102).
+- Строки: 98.79% (1557/1576).
+- Функции: 172/172.
+- Ветви: 88.18% (1044/1184).
 
 Покрытие включает собственные C++-файлы, включая консоль, контроллер и SDL-рисование; тесты и зависимости исключены. Процент строк не гарантирует проверку всех возможных комбинаций. Оконный запуск проверяется SDL dummy driver. Все 25 экранов проходят события мыши и клавиатуры. Реальные ОС/драйверы и одновременная работа с одним файлом состояния не входят в автоматическую проверку.
 
@@ -16,22 +16,23 @@
 
 | Файл | Строки | Процент | Функции |
 |---|---:|---:|---:|
-| account.cpp | 23/23 | 100.00% | 3/3 |
-| account.h | 8/8 | 100.00% | 5/5 |
-| atm.cpp | 198/203 | 97.54% | 34/34 |
-| atm_interface.cpp | 275/275 | 100.00% | 32/32 |
-| atm_interface.h | 14/14 | 100.00% | 14/14 |
-| atm_mockup.cpp | 43/43 | 100.00% | 1/1 |
-| atm_view.cpp | 382/387 | 98.71% | 9/9 |
-| bank.cpp | 159/161 | 98.76% | 14/14 |
-| bank.h | 3/3 | 100.00% | 3/3 |
-| card.h | 21/21 | 100.00% | 7/7 |
-| cash_cassette.h | 7/7 | 100.00% | 3/3 |
-| client.h | 7/7 | 100.00% | 3/3 |
-| main.cpp | 187/190 | 98.42% | 7/7 |
-| operation.h | 22/22 | 100.00% | 9/9 |
-| transaction.cpp | 44/44 | 100.00% | 4/4 |
-| transaction.h | 6/6 | 100.00% | 6/6 |
+| app/atm_mockup.cpp | 43/43 | 100.00% | 1/1 |
+| app/atm_view.cpp | 382/387 | 98.71% | 9/9 |
+| app/main.cpp | 187/190 | 98.42% | 7/7 |
+| my_lib/account.cpp | 23/23 | 100.00% | 3/3 |
+| my_lib/account.h | 8/8 | 100.00% | 5/5 |
+| my_lib/atm.cpp | 147/147 | 100.00% | 33/33 |
+| my_lib/atm_interface.cpp | 275/275 | 100.00% | 32/32 |
+| my_lib/atm_interface.h | 14/14 | 100.00% | 14/14 |
+| my_lib/bank.cpp | 142/144 | 98.61% | 13/13 |
+| my_lib/bank.h | 3/3 | 100.00% | 3/3 |
+| my_lib/card.h | 17/17 | 100.00% | 6/6 |
+| my_lib/cash_cassette.h | 7/7 | 100.00% | 3/3 |
+| my_lib/client.h | 7/7 | 100.00% | 3/3 |
+| my_lib/operation.h | 22/22 | 100.00% | 9/9 |
+| my_lib/sqlite_store.cpp | 230/239 | 96.23% | 21/21 |
+| my_lib/transaction.cpp | 44/44 | 100.00% | 4/4 |
+| my_lib/transaction.h | 6/6 | 100.00% | 6/6 |
 
 ## Сценарии
 
@@ -54,17 +55,18 @@
 
 | Класс | Назначение | Базовый класс |
 |---|---|---|
-| Account | Счёт клиента: целочисленный баланс и журнал результатов операций. | — |
-| ATM | Банкомат: авторизация, права, транзакции и сохранение единого снимка. | — |
-| ATMInterface | Контроллер графического интерфейса, независимый от SDL. Все изменения проходят через ATM. Состояния проверяются перед действиями, поэтому скрытая кнопка не позволяет обойти авторизацию или подтверждение. | — |
-| Bank | Банк: владеет реестрами и проверяет связи при загрузке. | — |
-| Card | Учебная карта: один счёт, PIN и независимый счётчик ошибок. | — |
-| CashCassette | Кассета с одним номиналом и неотрицательным количеством купюр. | — |
-| Client | Клиент банка; может владеть несколькими счетами. | — |
-| DepositTransaction | Внесение купюр: увеличивает баланс и содержимое кассет. | Transaction |
-| Operation | Запись результата операции и данные неизменяемого чека. | — |
-| Transaction | Абстрактная банковская транзакция (паттерн «Команда»). ATM вызывает apply() через ссылку на базовый класс. Наследники определяют проверки и изменение денег; журнал и сохранение остаются ответственностью ATM. | — |
-| WithdrawTransaction | Снятие: проверяет остатки и подбирает точный набор купюр. | Transaction |
+| Account | holds a client account with a balance and history | — |
+| ATM | runs the atm sessions and saves the bank and cash state | — |
+| ATMInterface | manages atm screens and sends user actions to the bank model | — |
+| Bank | holds the bank records and checks their links when loading | — |
+| Card | links a client card to an account and tracks failed pin tries | — |
+| CashCassette | holds a note value and a count of the notes | — |
+| Client | holds the number and name of a bank client | — |
+| DepositTransaction | adds confirmed notes to the account balance and cassettes | Transaction |
+| Operation | keeps the result and receipt data for one bank operation | — |
+| SQLiteStore | saves the bank and cash state in a local sqlite database | — |
+| Transaction | defines the shared steps for a bank operation | — |
+| WithdrawTransaction | checks the withdrawal and picks notes for the exact amount | Transaction |
 
 ## Тесты
 
@@ -89,8 +91,17 @@
 - `StateTest.ReceiptKeepsOriginalBalanceAndDoesNotContainPIN` — PASS
 - `StateTest.WriteFailureRollsBackMoneyHistoryAndCreation` — PASS
 - `StateTest.CorruptFileIsNotSilentlyReplacedWithDemoData` — PASS
-- `StateTest.MissingPrimaryRecoversBackup` — PASS
+- `StateTest.LegacyBackupIsImportedOnlyOnce` — PASS
 - `StateTest.MalformedReferencesAndTruncatedFileAreRejected` — PASS
+- `StateTest.StaleInstancesDoNotOverwriteNewData` — PASS
+- `StateTest.NamesWithQuotesAndUnicodeSurviveStorage` — PASS
+- `Model.AccountValidationAndMoneyLimits` — PASS
+- `Model.CardAndClientValidation` — PASS
+- `Model.OperationValidationAndReceiptMask` — PASS
+- `Model.PolymorphicTransactionsExecuteDifferentMoneyAlgorithms` — PASS
+- `Model.BankRecordAndConstLookup` — PASS
+- `Model.BankRejectsMalformedSectionsAndReferences` — PASS
+- `Model.HistoryLimitsAreCheckedBeforeMutation` — PASS
 - `InterfaceTest.LoginBalanceAndCardReturn` — PASS
 - `InterfaceTest.UnknownCardAndEmptyInputDoNotEnterSession` — PASS
 - `InterfaceTest.ThreeWrongPINsBlockCard` — PASS
@@ -104,13 +115,6 @@
 - `InterfaceTest.ControlsFromOtherScreensCannotChangeMoney` — PASS
 - `InterfaceTest.DifferentCardsShowTheirOwnAccount` — PASS
 - `InterfaceStorage.ChangesSurviveRestartAndFileErrorsAreShown` — PASS
-- `Model.AccountValidationAndMoneyLimits` — PASS
-- `Model.CardAndClientValidation` — PASS
-- `Model.OperationValidationAndReceiptMask` — PASS
-- `Model.PolymorphicTransactionsExecuteDifferentMoneyAlgorithms` — PASS
-- `Model.BankRoundTripAndConstLookup` — PASS
-- `Model.BankRejectsMalformedSectionsAndReferences` — PASS
-- `Model.HistoryLimitsAreCheckedBeforeMutation` — PASS
 - `Scenario.AdministratorCreatesTwoAccountsThenClientsUseThemAcrossRestart` — PASS
 - `Scenario.GraphicalHistoryPaginationAndReceiptExport` — PASS
 - `Scenario.RoleIsolationAndHiddenControlsCannotCreateOrMoveMoney` — PASS
@@ -118,9 +122,9 @@
 - `Scenario.ReplenishmentCancellationAndWriteFailureDoNotCreateMoney` — PASS
 - `Scenario.InputBoundsAndNoteLimitsDoNotOverflow` — PASS
 - `Scenario.ReceiptCannotOverwriteStateAndExportFailuresAreVisible` — PASS
-- `Scenario.StateHeaderCashAndBackupValidation` — PASS
+- `Scenario.InvalidDatabaseVersionOrCashCannotBeLoaded` — PASS
 - `Scenario.LongSequencePreservesCashAndAccountConservation` — PASS
-- `Scenario.ExhaustedOperationNumbersAndInvalidBackupDoNotChangeState` — PASS
+- `Scenario.ExhaustedOperationNumbersDoNotChangeState` — PASS
 - `View.AllScreensUseRealSDLButtonsAndKeyboard` — PASS
 - `View.InvalidClicksAndKeyboardCancelLeaveMoneyUnchanged` — PASS
 - `View.CardAndNoteDraggingAndTakingCashUseTheSameBankingModel` — PASS
