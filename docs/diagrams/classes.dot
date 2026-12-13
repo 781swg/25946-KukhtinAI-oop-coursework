@@ -1,0 +1,17 @@
+digraph ATM {
+ graph [bgcolor="white", pad=.14, nodesep=.22, ranksep=.38, fontname="Arial", dpi=240];
+ node [shape=box, style="rounded,filled", fillcolor="#f4f8f5", color="#507361", fontname="Arial", fontsize=12, margin=".12,.08"];
+ edge [color="#507361", fontname="Arial", fontsize=10, arrowsize=.65];
+ View [label="SDL2 / консоль"]; UI [label="ATMInterface\nсостояния экранов"]; ATM [label="ATM\nсеанс и проведение"]; Bank [label="Bank\nреестры"]; Cassette [label="CashCassette"]; Transaction [label="Transaction\nабстрактная команда", fillcolor="#e2efe6"]; Deposit [label="DepositTransaction"]; Withdraw [label="WithdrawTransaction"];
+ View -> UI [label=" SDL2"]; View -> ATM [label=" консоль"]; UI -> ATM;
+ ATM -> Bank [dir=both, arrowtail=diamond, arrowhead=none];
+ ATM -> Cassette [dir=both, arrowtail=diamond, arrowhead=none];
+ ATM -> Transaction [label=" apply()", style=dashed];
+ Deposit -> Transaction [arrowhead=empty]; Withdraw -> Transaction [arrowhead=empty];
+ Bank -> Client [dir=both, arrowtail=diamond, arrowhead=none];
+ Bank -> Card [dir=both, arrowtail=diamond, arrowhead=none];
+ Bank -> Account [dir=both, arrowtail=diamond, arrowhead=none];
+ Account -> Operation [dir=both, arrowtail=diamond, arrowhead=none];
+ {rank=same; Cassette; Bank; Transaction}
+ {rank=same; Client; Card; Account; Deposit; Withdraw}
+}
